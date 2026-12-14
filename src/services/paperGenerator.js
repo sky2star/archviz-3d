@@ -159,7 +159,98 @@ export function validateAndNormalizeSpec(spec) {
   return spec;
 }
 
+function resolveDirectEndpoint(provider, baseUrl) {
+  const clean = (baseUrl || '').trim().replace(/\/+$/, '');
+  if (provider === 'anthropic') {
+    if (clean.endsWith('/messages')) return clean;
+    if (clean.endsWith('/v1')) return `${clean}/messages`;
+    return `${clean}/v1/messages`;
+  }
+  if (clean.endsWith('/chat/completions')) return clean;
+  if (clean.endsWith('/v1')) return `${clean}/chat/completions`;
+  return `${clean}/v1/chat/completions`;
+}
+
+/**
+ * 纯静态托管环境（如 GitHub Pages）下的浏览器直连调用
+ */
+async function callDirectFromBrowser({ provider, baseUrl, apiKey, model, systemPrompt, userPrompt, temperature, maxTokens }) {
+  if (!baseUrl || !model) {
+    throw new Error('请先在「API 配置」中填写 Base URL 与 Model 名称');
+  }
+  const url = resolveDirectEndpoint(provider, baseUrl);
+
+  let resp;
+  try {
+    if (provider === 'anthropic') {
+      const headers = {
+        'Content-Type': 'application/json',
+        'anthropic-version': '2023-06-01',
+        'anthropic-dangerous-direct-browser-access': 'true'
+      };
+      if (apiKey) headers['x-api-key'] = apiKey;
+      resp = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          max_tokens: maxTokens,
+          temperature,
+          system: systemPrompt,
+          messages: [{ role: 'user', content: userPrompt }]
+        })
+      });
+    } else {
+      const headers = { 'Content-Type': 'application/json' };
+      if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+      resp = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          temperature,
+          max_tokens: maxTokens,
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt }
+          ]
+        })
+      });
+    }
+  } catch {
+    throw new Error('在线静态版直连该 API 被浏览器 CORS 拦截。请改用支持 CORS 的接口（如 OpenAI / DeepSeek / OpenRouter），或在本地运行 npm run dev 使用零 CORS 代理。');
+  }
+
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) {
+    const msg = data?.error?.message || data?.message || `HTTP ${resp.status}`;
+    throw new Error(`上游 API 返回错误：${msg}`);
+  }
+
+  if (provider === 'anthropic') {
+    const text = (data.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('\n');
+    return { text, usage: data.usage || null };
+  }
+  const text = data?.choices?.[0]?.message?.content;
+  if (!text) throw new Error('上游模型未返回有效文本内容，请检查模型名与接口格式');
+  return { text, usage: data.usage || null };
+}
+
 export async function testApiConnection(config) {
+  if (!import.meta.env.DEV) {
+    const res = await callDirectFromBrowser({
+      provider: config.provider || 'openai',
+      baseUrl: config.baseUrl,
+      apiKey: config.apiKey,
+      model: config.model,
+      systemPrompt: 'You are a concise connectivity test responder.',
+      userPrompt: 'Reply with exactly: OK',
+      temperature: 0,
+      maxTokens: 20
+    });
+    return { ok: true, reply: res.text.trim().slice(0, 60) };
+  }
+
   const resp = await fetch('/api/llm-test', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -181,29 +272,49 @@ export async function generatePaperVisualization({ config, systemPrompt, paperTe
   userParts.push(paperText);
   userParts.push('\n\n请严格遵循 System Prompt 中的五条可理解性铁律与盲看测试，只输出一个合法的 PaperSceneSpec JSON 代码块。');
 
-  const resp = await fetch('/api/llm-generate', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      provider: config.provider,
+  const userPrompt = userParts.join('\n');
+  let rawModelText = '';
+  let usage = null;
+
+  if (!import.meta.env.DEV) {
+    const directRes = await callDirectFromBrowser({
+      provider: config.provider || 'openai',
       baseUrl: config.baseUrl,
       apiKey: config.apiKey,
       model: config.model,
       systemPrompt,
-      userPrompt: userParts.join('\n'),
+      userPrompt,
       temperature: 0.2,
       maxTokens: 7800
-    })
-  });
-
-  const data = await resp.json().catch(() => ({}));
-  if (!resp.ok || !data.ok) {
-    throw new Error(data.error || `模型生成失败 (HTTP ${resp.status})`);
+    });
+    rawModelText = directRes.text;
+    usage = directRes.usage;
+  } else {
+    const resp = await fetch('/api/llm-generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        provider: config.provider,
+        baseUrl: config.baseUrl,
+        apiKey: config.apiKey,
+        model: config.model,
+        systemPrompt,
+        userPrompt,
+        temperature: 0.2,
+        maxTokens: 7800
+      })
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok || !data.ok) {
+      throw new Error(data.error || `模型生成失败 (HTTP ${resp.status})`);
+    }
+    rawModelText = data.text;
+    usage = data.usage;
   }
 
-  const parsed = extractJsonFromModelText(data.text);
+  const parsed = extractJsonFromModelText(rawModelText);
   const normalized = validateAndNormalizeSpec(parsed);
   normalized._custom = true;
   normalized._createdAt = Date.now();
-  return { spec: normalized, usage: data.usage };
+  return { spec: normalized, usage };
 }

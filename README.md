@@ -23,3 +23,10 @@ npm run dev
 ```
 
 浏览器访问 `http://localhost:5173` 即可使用（鼠标拖拽旋转/缩放，键盘 `← / →` 或 `0~4` 快速切换阶段）。
+
+## 在线演示部署（GitHub Pages）
+
+仓库已内置 `.github/workflows/deploy-pages.yml` 自动部署流：
+1. 将代码推送到 GitHub 的 `main` 分支；
+2. 打开仓库 **Settings → Pages → Build and deployment**，将 **Source** 选择为 **GitHub Actions**；
+3. 等待 Actions 构建完成（约 1 分钟），即可通过 `https://<你的用户名>.github.io/<仓库名>/` 直接在线交互浏览 3D 论文样例。

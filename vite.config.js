@@ -168,6 +168,7 @@ function llmProxyPlugin() {
 }
 
 export default defineConfig({
+  base: './',
   plugins: [llmProxyPlugin()],
   server: {
     host: '127.0.0.1',
