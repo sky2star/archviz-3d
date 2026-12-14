@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ArchViz 3D — 体系结构与操作系统论文科学可视化解读</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+</head>
+<body>
+  <div id="app">
+    <!-- 顶部极简导航栏 -->
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span class="brand-title">ArchViz 3D</span>
+        <span class="brand-sub">体系结构与操作系统论文解构</span>
+      </div>
+
+      <nav class="paper-switcher" id="paperSwitcher" aria-label="论文选择"></nav>
+
+      <div class="topbar-actions">
+        <button class="btn-ghost" id="btnApiConfig" title="配置大模型 API 接口（OpenAI 兼容 / Anthropic / 本地 Ollama）">
+          <span class="status-dot" id="apiStatusDot"></span>API 配置
+        </button>
+        <button class="btn-ghost" id="btnPromptJson" title="查看 Prompt 提示词或手动导入/导出 JSON">
+          Prompt / JSON
+        </button>
+        <button class="btn-primary" id="btnImportPaper" title="导入 PDF/Markdown/TXT 论文文档，调用 API 一键生成 3D 解读">
+          + 导入论文生成
+        </button>
+      </div>
+    </header>
+
+    <!-- 主体 3D 舞台 -->
+    <main class="viewport-wrap">
+      <div id="canvasHost" class="canvas-host"></div>
+      <div id="labelHost" class="label-host"></div>
+
+      <!-- 左上：当前论文元信息卡片 -->
+      <aside class="paper-meta-card" id="paperMetaCard"></aside>
+
+      <!-- 右上：当前阶段科学解读面板 -->
+      <aside class="narrative-panel" id="narrativePanel">
+        <div class="stage-badge" id="stageBadge"></div>
+        <h2 class="stage-title" id="stageTitle"></h2>
+        <p class="stage-summary" id="stageSummary"></p>
+        <ul class="stage-points" id="stagePoints"></ul>
+        <div class="metrics-block" id="metricsBlock"></div>
+      </aside>
+
+      <!-- 左下：图例与视角控制 -->
+      <div class="legend-bar" id="legendBar">
+        <div class="legend-items" id="legendItems"></div>
+        <div class="viewport-controls">
+          <button class="icon-btn" id="btnTogglePlay" title="暂停/继续动态流">暂停动画</button>
+          <button class="icon-btn" id="btnResetCamera" title="复位当前步骤最佳机位">复位视角</button>
+          <button class="icon-btn" id="btnToggleLabels" title="显示/隐藏 3D 标注">隐藏标注</button>
+        </div>
+      </div>
+
+      <!-- 底部中央：五步叙事时间轴 -->
+      <footer class="stepper-dock">
+        <button class="step-nav-btn" id="btnPrevStep" title="上一步 (←)">←</button>
+        <div class="stepper-track" id="stepperTrack"></div>
+        <button class="step-nav-btn" id="btnNextStep" title="下一步 (→)">→</button>
+      </footer>
+    </main>
+
+    <!-- 1. API 接口配置模态框 -->
+    <div class="modal-backdrop hidden" id="apiModal">
+      <div class="modal-card modal-md">
+        <div class="modal-header">
+          <div>
+            <h3>大模型 API 接口配置</h3>
+            <p class="modal-desc">仅存储在当前浏览器本地（localStorage），通过本地 Vite 开发代理转发以规避浏览器 CORS 限制。</p>
+          </div>
+          <button class="modal-close" data-close="apiModal">✕</button>
+        </div>
+        <div class="modal-body form-stack">
+          <div class="form-group">
+            <label class="form-label">常用服务商快捷预设</label>
+            <div class="preset-chips" id="presetChips"></div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="apiProvider">接口协议</label>
+              <select class="form-input" id="apiProvider">
+                <option value="openai">OpenAI 兼容协议 (/chat/completions)</option>
+                <option value="anthropic">Anthropic 原生协议 (/v1/messages)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="apiModel">模型名称 (Model)</label>
+              <input class="form-input" id="apiModel" type="text" placeholder="如 gpt-4o / deepseek-chat / claude-3-7-sonnet" />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="apiBaseUrl">API Base URL</label>
+            <input class="form-input" id="apiBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="apiKey">API Key（本地 Ollama 可留空）</label>
+            <div class="input-with-btn">
+              <input class="form-input" id="apiKey" type="password" placeholder="sk-..." autocomplete="off" />
+              <button class="btn-ghost" type="button" id="btnToggleKeyVis">显示</button>
+            </div>
+          </div>
+
+          <div class="status-banner hidden" id="apiTestBanner"></div>
+        </div>
+        <div class="modal-footer">
+          <button class="btn-ghost" id="btnTestApi">测试连接</button>
+          <button class="btn-primary" id="btnSaveApi">保存配置</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2. 导入论文文档 & AI 一键生成 3D 可视化模态框 -->
+    <div class="modal-backdrop hidden" id="paperModal">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <h3>导入论文文档 · 一键生成 3D 科学可视化</h3>
+            <p class="modal-desc">支持上传体系结构/操作系统论文 PDF、Markdown、TXT、LaTeX，或直接粘贴核心章节文本。</p>
+          </div>
+          <button class="modal-close" data-close="paperModal">✕</button>
+        </div>
+        <div class="modal-body form-stack">
+          <!-- 拖拽文件上传区 -->
+          <div class="dropzone" id="paperDropzone">
+            <input type="file" id="paperFileInput" accept=".pdf,.md,.markdown,.txt,.tex" hidden />
+            <div class="dropzone-title">点击选择或拖入论文文档</div>
+            <div class="dropzone-sub">支持 <code>.pdf</code> / <code>.md</code> / <code>.txt</code> / <code>.tex</code>（纯本地解析，无需上传第三方服务器）</div>
+          </div>
+
+          <!-- 解析结果摘要条 -->
+          <div class="file-info-bar hidden" id="fileInfoBar">
+            <span id="fileInfoText"></span>
+            <button class="link-btn" id="btnClearFile" type="button">清除文档</button>
+          </div>
+
+          <!-- 文本预览 / 直接粘贴区 -->
+          <div class="form-group">
+            <div class="label-row">
+              <label class="form-label" for="paperTextInput">论文正文内容（导入文档后自动填充，也可直接粘贴）</label>
+              <label class="checkbox-inline">
+                <input type="checkbox" id="chkStripRefs" checked />
+                自动裁剪 References 节省 Token
+              </label>
+            </div>
+            <textarea class="json-input paper-textarea" id="paperTextInput" placeholder="拖入 PDF/TXT/MD 论文，或直接粘贴论文的 Abstract + Introduction + Motivation + Design + Evaluation 内容..."></textarea>
+          </div>
+
+          <!-- 可选关注重点 -->
+          <div class="form-group">
+            <label class="form-label" for="paperFocusInput">可选：希望 3D 可视化重点突出的机制（留空则自动全面解构）</label>
+            <input class="form-input" id="paperFocusInput" type="text" placeholder="例如：重点可视化其片上 NoC 路由器微架构与无锁发包过程 / 重点对比页表映射机制" />
+          </div>
+
+          <!-- 生成进度与错误反馈 -->
+          <div class="progress-panel hidden" id="genProgress">
+            <div class="spinner"></div>
+            <div>
+              <div class="progress-title" id="genProgressTitle">正在调用大模型解构论文...</div>
+              <div class="progress-sub" id="genProgressSub">预计需要 20~60 秒，请保持页面开启</div>
+            </div>
+          </div>
+          <div class="error-banner hidden" id="genError"></div>
+        </div>
+        <div class="modal-footer">
+          <div class="footer-left-hint">
+            当前接口：<span class="mono-pill" id="activeApiSummary">未配置</span>
+            <button class="link-btn" id="btnJumpApiConfig" type="button">去配置</button>
+          </div>
+          <button class="btn-primary" id="btnGenerate3D">开始 AI 解构并生成 3D 可视化</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3. Prompt / JSON 高级面板（查看复制 Prompt + 手动导入/导出 JSON） -->
+    <div class="modal-backdrop hidden" id="promptJsonModal">
+      <div class="modal-card modal-wide">
+        <div class="modal-header">
+          <div>
+            <h3>Prompt 协议与场景 JSON</h3>
+            <p class="modal-desc">查看本工具内置的高可读性 System Prompt，或手动导入/导出标准 <code>PaperSceneSpec</code> JSON。</p>
+          </div>
+          <button class="modal-close" data-close="promptJsonModal">✕</button>
+        </div>
+        <div class="modal-tabs">
+          <button class="modal-tab active" data-tab="tabPrompt">核心 System Prompt</button>
+          <button class="modal-tab" data-tab="tabJson">手动导入 / 导出 JSON</button>
+        </div>
+        <div class="modal-body">
+          <div class="tab-pane" id="tabPrompt">
+            <pre class="code-viewer" id="promptContent"></pre>
+          </div>
+          <div class="tab-pane hidden" id="tabJson">
+            <textarea class="json-input" id="jsonInput" spellcheck="false" placeholder='粘贴形如 { "id": "...", "meta": {...}, "entities": [...], "stages": [...] } 的 JSON...'></textarea>
+            <div class="error-banner hidden" id="importError"></div>
+          </div>
+        </div>
+        <div class="modal-footer" id="promptTabFooter">
+          <span class="copy-hint" id="copyHint"></span>
+          <button class="btn-primary" id="btnCopyPrompt">一键复制 Prompt</button>
+        </div>
+        <div class="modal-footer hidden" id="jsonTabFooter">
+          <div style="display:flex;gap:8px;">
+            <button class="btn-ghost" id="btnLoadTemplate">载入当前论文 JSON</button>
+            <button class="btn-ghost" id="btnDownloadJson">导出 JSON 文件</button>
+          </div>
+          <button class="btn-primary" id="btnApplyJson">加载并可视化</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

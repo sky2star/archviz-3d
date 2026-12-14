@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "PaperSceneSpec v2 (Comprehension-First)",
+  "description": "面向计算机体系结构与操作系统论文的高可读性 3D 科学可视化声明式协议（支持单元格顶面丝印与单元级精确连线）",
+  "type": "object",
+  "required": ["id", "meta", "entities", "stages"],
+  "properties": {
+    "id": { "type": "string" },
+    "meta": {
+      "type": "object",
+      "required": ["title", "venue", "category", "insight"],
+      "properties": {
+        "title": { "type": "string" },
+        "fullTitle": { "type": "string" },
+        "venue": { "type": "string" },
+        "category": { "type": "string" },
+        "scale": { "type": "string" },
+        "insight": { "type": "string" }
+      }
+    },
+    "legend": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["color", "label"],
+        "properties": {
+          "color": { "type": "string" },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "entities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "label", "kind", "pos", "size", "color"],
+        "properties": {
+          "id": { "type": "string" },
+          "label": { "type": "string" },
+          "sublabel": { "type": "string" },
+          "topText": { "type": "string" },
+          "kind": { "enum": ["chassis", "compute", "memory_grid", "switch", "module"] },
+          "pos": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "size": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+          "color": { "enum": ["slate", "neutral", "blue", "teal", "indigo", "emerald", "amber", "red"] },
+          "grid": {
+            "type": "object",
+            "properties": {
+              "rows": { "type": "integer", "minimum": 1, "maximum": 6 },
+              "cols": { "type": "integer", "minimum": 1, "maximum": 6 }
+            }
+          },
+          "visibleInStages": { "type": "array", "items": { "type": "integer", "minimum": 0, "maximum": 4 } }
+        }
+      }
+    },
+    "links": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "from", "to", "style", "color"],
+        "properties": {
+          "id": { "type": "string" },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "style": { "enum": ["solid", "dashed", "arc", "bus"] },
+          "color": { "type": "string" },
+          "arcHeight": { "type": "number" },
+          "arrow": { "type": "boolean" },
+          "visibleInStages": { "type": "array", "items": { "type": "integer" } }
+        }
+      }
+    },
+    "stages": {
+      "type": "array",
+      "minItems": 5,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "required": ["step", "shortLabel", "tag", "title", "summary", "camera"],
+        "properties": {
+          "step": { "type": "integer", "minimum": 0, "maximum": 4 },
+          "shortLabel": { "type": "string" },
+          "tag": { "type": "string" },
+          "title": { "type": "string" },
+          "summary": { "type": "string" },
+          "keyPoints": { "type": "array", "items": { "type": "string" } },
+          "camera": {
+            "type": "object",
+            "required": ["pos", "target"],
+            "properties": {
+              "pos": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+              "target": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+            }
+          },
+          "highlights": { "type": "object" },
+          "gridCells": {
+            "type": "object",
+            "description": "每个 memory_grid 单元格的状态与顶面丝印文字 ({ state, text, sub })"
+          },
+          "cellLinks": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["fromEntity", "fromCell", "toEntity", "toCell", "color"],
+              "properties": {
+                "fromEntity": { "type": "string" },
+                "fromCell": { "type": "integer" },
+                "toEntity": { "type": "string" },
+                "toCell": { "type": "integer" },
+                "color": { "type": "string" },
+                "arcHeight": { "type": "number" },
+                "label": { "type": "string" }
+              }
+            }
+          },
+          "callouts": { "type": "array" },
+          "flows": { "type": "array" },
+          "metrics": { "type": "array" }
+        }
+      }
+    }
+  }
+}

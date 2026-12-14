@@ -1,0 +1,19 @@
+{
+  "name": "arch-paper-3d-visualizer",
+  "version": "1.0.0",
+  "private": true,
+  "description": "面向计算机体系结构与操作系统论文的 3D 科学可视化解读工具与 Prompt 协议",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "pdfjs-dist": "^6.5.438",
+    "three": "^0.172.0"
+  },
+  "devDependencies": {
+    "vite": "^6.1.0"
+  }
+}
